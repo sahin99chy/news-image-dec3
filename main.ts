@@ -1,9 +1,9 @@
-// 3 December 2026 in One Frame — make.fun news-image-20261203 entry (v2).
+// 3 December 2026 in One Frame — make.fun news-image-20261203 entry (v3).
 //
 // A program that writes one image summing up the world news of Thursday
 // 3 December 2026 to /output/entry.png. The image is held in this
-// repository as entry.png (a 1024x1024 editorial front page: 46 stories
-// across 12 regions, a day timeline, 15 drawn scenes, rendered from a
+// repository as entry.png (a 1024x1024 editorial front page: 48 stories
+// across 13 regions, a day timeline, 20 drawn scenes, rendered from a
 // hand-built HTML/CSS layout, so every headline stays crisp and legible);
 // this program copies it to the output directory, deterministically:
 // no network, no clock, no randomness, so two runs write byte-identical
