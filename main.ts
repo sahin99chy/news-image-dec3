@@ -1,9 +1,10 @@
-// December 3 in One Frame — make.fun news-image-20261203 entry.
+// 3 December 2026 in One Frame — make.fun news-image-20261203 entry (v2).
 //
 // A program that writes one image summing up the world news of Thursday
 // 3 December 2026 to /output/entry.png. The image is held in this
-// repository as entry.png (a 1024x1024 editorial front page rendered from
-// a hand-built HTML/CSS layout, so every headline stays crisp and legible);
+// repository as entry.png (a 1024x1024 editorial front page: 46 stories
+// across 12 regions, a day timeline, 15 drawn scenes, rendered from a
+// hand-built HTML/CSS layout, so every headline stays crisp and legible);
 // this program copies it to the output directory, deterministically:
 // no network, no clock, no randomness, so two runs write byte-identical
 // output.
@@ -14,91 +15,74 @@
 //
 // Node 22, standard library only.
 
-import { copyFileSync, mkdirSync } from 'node:fs';
-import { closeSync, fstatSync, openSync, readSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-const IMAGE = new URL('./entry.png', import.meta.url);
+const ENTRY = new URL('./entry.png', import.meta.url);
 const OUT_DIR = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
+
+// The gate's limits for the picture: a whole PNG or JPEG of at most
+// 1 MiB and at most 1024 by 1024 pixels.
+const MAX_BYTES = 1_048_576;
+const MAX_SIDE = 1024;
 
 // The grader guarantees /output exists, but a local run may not have
 // made its stand-in directory yet: create it rather than failing.
 mkdirSync(OUT_DIR, { recursive: true });
 
-copyFileSync(IMAGE, join(OUT_DIR, 'entry.png'));
-
-// The gate's limits: a whole PNG or JPEG of at most 1 MiB and at most
-// 1024 by 1024 pixels. This program copies the image either way; it
-// names on stderr each limit entry.png is past, so a local run shows it
-// before submitting.
-for (const line of pictureRefusals(IMAGE, { maxBytes: 1048576, maxWidth: 1024, maxHeight: 1024 })) {
-  console.error(line);
+const bytes = readFileSync(ENTRY);
+const size = imageSize(bytes);
+const problems = gateProblems(bytes.length, size);
+if (problems.length > 0) {
+  for (const problem of problems) console.error(`main.ts: ${problem}`);
+  process.exit(1);
 }
 
+copyFileSync(ENTRY, join(OUT_DIR, 'entry.png'));
+
 /**
- * Each gate limit the picture at `file` is past, one line each, under a
- * line naming it: its bytes, its pixel size from the PNG's IHDR or the
- * JPEG's frame header, or no PNG or JPEG at all. Empty when within them.
- * Reads at most the file's first 4 MiB.
+ * Every way the picture at hand breaks the gate's limits, one line each,
+ * or an empty list when it is within them. The pixel size comes from the
+ * PNG's IHDR chunk or the JPEG's frame header; anything else is refused
+ * as unreadable.
  */
-function pictureRefusals(
-  file: URL,
-  limits: { maxBytes: number; maxWidth: number; maxHeight: number },
-): string[] {
-  const fd = openSync(file, 'r');
-  let bytes: number;
-  let head: Buffer;
-  try {
-    bytes = fstatSync(fd).size;
-    head = Buffer.alloc(Math.min(bytes, 4 * 1024 * 1024));
-    head = head.subarray(0, readSync(fd, head, 0, head.length, 0));
-  } finally {
-    closeSync(fd);
-  }
-  const name = file.pathname.slice(file.pathname.lastIndexOf('/') + 1);
-  const size = pictureSize(head);
-  const found: string[] = [];
-  if (bytes > limits.maxBytes) {
-    found.push(`picture cap: ${name} is ${bytes.toLocaleString('en-US')} bytes (max ${limits.maxBytes.toLocaleString('en-US')})`);
+function gateProblems(byteCount: number, size: { width: number; height: number } | null): string[] {
+  const name = 'entry.png';
+  const problems: string[] = [];
+  if (byteCount > MAX_BYTES) {
+    problems.push(`${name} is ${byteCount.toLocaleString('en-US')} bytes (max ${MAX_BYTES.toLocaleString('en-US')})`);
   }
   if (size === null) {
-    found.push(`picture: ${name} is neither a PNG nor a JPEG whose size can be read (by its first bytes, whatever its name says)`);
-  } else if (size.width > limits.maxWidth || size.height > limits.maxHeight) {
-    found.push(`picture cap: ${name} is ${size.width}x${size.height} pixels (max ${limits.maxWidth}x${limits.maxHeight})`);
+    problems.push(`${name} is neither a PNG nor a JPEG whose pixel size can be read`);
+  } else if (size.width > MAX_SIDE || size.height > MAX_SIDE) {
+    problems.push(`${name} is ${size.width}x${size.height} pixels (max ${MAX_SIDE}x${MAX_SIDE})`);
   } else if (size.width < 1 || size.height < 1) {
-    found.push(`picture cap: ${name} is ${size.width}x${size.height} pixels (min 1x1)`);
+    problems.push(`${name} is ${size.width}x${size.height} pixels (min 1x1)`);
   }
-  if (found.length === 0) return [];
-  const facts = size === null
-    ? `${bytes.toLocaleString('en-US')} bytes`
-    : `${bytes.toLocaleString('en-US')} bytes, ${size.width}x${size.height} pixels`;
-  return [
-    `main.ts: copied ${name} (${facts}), but the gate refuses it (${found.length === 1 ? '1 reason' : `${found.length} reasons`}):`,
-    ...found.map((line) => `  ${line}`),
-  ];
+  return problems;
 }
 
 /** A PNG's or a JPEG's width and height in pixels from its first bytes, or null when it is neither. */
-function pictureSize(b: Uint8Array): { width: number; height: number } | null {
-  const u16 = (at: number): number => (b[at]! << 8) | b[at + 1]!;
-  const u32 = (at: number): number => ((b[at]! << 24) | (b[at + 1]! << 16) | (b[at + 2]! << 8) | b[at + 3]!) >>> 0;
+function imageSize(b: Uint8Array): { width: number; height: number } | null {
+  const be16 = (at: number): number => (b[at]! << 8) | b[at + 1]!;
+  const be32 = (at: number): number => ((b[at]! << 24) | (b[at + 1]! << 16) | (b[at + 2]! << 8) | b[at + 3]!) >>> 0;
   const pngMagic = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
-  if (b.length >= 24 && pngMagic.every((v, i) => b[i] === v) && String.fromCharCode(...b.subarray(12, 16)) === 'IHDR') {
-    return { width: u32(16), height: u32(20) };
+  if (b.length >= 24 && pngMagic.every((v, i) => b[i] === v) && be32(8) === 13 && String.fromCharCode(...b.subarray(12, 16)) === 'IHDR') {
+    return { width: be32(16), height: be32(20) };
   }
   if (b.length < 3 || b[0] !== 0xff || b[1] !== 0xd8 || b[2] !== 0xff) return null;
   // A JPEG: walk its segments to the first frame header (SOF0-SOF15 except DHT, JPG and DAC).
   let at = 2;
   while (at + 9 <= b.length && b[at] === 0xff) {
-    const m = b[at + 1]!;
-    if (m === 0xff) {
+    const marker = b[at + 1]!;
+    if (marker === 0xff) {
       at += 1;
-    } else if (m === 0x01 || (m >= 0xd0 && m <= 0xd8)) {
+    } else if (marker === 0x01 || (marker >= 0xd0 && marker <= 0xd8)) {
       at += 2;
-    } else if (m >= 0xc0 && m <= 0xcf && m !== 0xc4 && m !== 0xc8 && m !== 0xcc) {
-      return { width: u16(at + 7), height: u16(at + 5) };
+    } else if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) {
+      return { width: be16(at + 7), height: be16(at + 5) };
     } else {
-      at += 2 + u16(at + 2);
+      at += 2 + be16(at + 2);
     }
   }
   return null;
