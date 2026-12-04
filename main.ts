@@ -1,4 +1,4 @@
-// 3 December 2026 in One Frame — make.fun news-image-20261203 entry (v3).
+// 3 December 2026 in One Frame — make.fun news-image-20261203 entry (v4).
 //
 // A program that writes one image summing up the world news of Thursday
 // 3 December 2026 to /output/entry.png. The image is held in this
@@ -8,6 +8,9 @@
 // this program copies it to the output directory, deterministically:
 // no network, no clock, no randomness, so two runs write byte-identical
 // output.
+//
+// v4 is a cleanliness polish of v3, same 48 stories and facts: framed
+// scenes, aligned brief columns, balanced medium headlines.
 //
 // Run outside the grader's container with MAKEFUN_OUTPUT_DIR standing
 // in for /output:
